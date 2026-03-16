@@ -45,18 +45,18 @@ export async function shouldUseCurrentUserInSandbox(): Promise<boolean> {
     return false;
   }
 
-  // If environment variable is not explicitly set, check for Debian/Ubuntu Linux
+  // If environment variable is not explicitly set, check for Debian/Ubuntu/Fedora Linux
   if (os.platform() === 'linux') {
     try {
       const osReleaseContent = await readFile('/etc/os-release', 'utf8');
-      if (
-        osReleaseContent.includes('ID=debian') ||
-        osReleaseContent.includes('ID=ubuntu') ||
-        osReleaseContent.match(/^ID_LIKE=.*debian.*/m) || // Covers derivatives
-        osReleaseContent.match(/^ID_LIKE=.*ubuntu.*/m) // Covers derivatives
-      ) {
+      const idMatch = osReleaseContent.match(/^ID=(.*)$/m);
+      const id = idMatch?.[1]?.replace(/"/g, '').trim();
+      const idLikeMatch = osReleaseContent.match(/^ID_LIKE=(.*)$/m);
+      const idLike = idLikeMatch?.[1]?.replace(/"/g, '').split(/\s+/) ?? [];
+      const supported = new Set(['debian', 'ubuntu', 'fedora']);
+      if (supported.has(id ?? '') || idLike.some((t) => supported.has(t))) {
         debugLogger.log(
-          'Defaulting to use current user UID/GID for Debian/Ubuntu-based Linux.',
+          'Defaulting to use current user UID/GID for Debian/Ubuntu/Fedora-based Linux.',
         );
         return true;
       }
@@ -64,7 +64,7 @@ export async function shouldUseCurrentUserInSandbox(): Promise<boolean> {
       // Silently ignore if /etc/os-release is not found or unreadable.
       // The default (false) will be applied in this case.
       debugLogger.warn(
-        'Warning: Could not read /etc/os-release to auto-detect Debian/Ubuntu for UID/GID default.',
+        'Warning: Could not read /etc/os-release to auto-detect Debian/Ubuntu/Fedora for UID/GID default.',
       );
     }
   }

@@ -524,6 +524,14 @@ export class ShellExecutionService {
                 return false;
               }
             },
+            formatInjection: (_output, error) => {
+              const logPath = ShellExecutionService.getLogFilePath(child.pid!);
+              const status = error
+                ? `with error: ${error.message}`
+                : 'successfully';
+              return `[Background command completed ${status}. Output saved to ${logPath}]`;
+            },
+            completionBehavior: 'silent',
           })
         : undefined;
 
@@ -853,6 +861,14 @@ export class ShellExecutionService {
           );
           return bufferData.length > 0 ? bufferData : undefined;
         },
+        formatInjection: (_output, error) => {
+          const logPath = ShellExecutionService.getLogFilePath(ptyPid);
+          const status = error
+            ? `with error: ${error.message}`
+            : 'successfully';
+          return `[Background command completed ${status}. Output saved to ${logPath}]`;
+        },
+        completionBehavior: 'silent',
       }).result;
 
       let processingChain = Promise.resolve();

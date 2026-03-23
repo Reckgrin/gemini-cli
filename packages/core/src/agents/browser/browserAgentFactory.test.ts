@@ -16,6 +16,11 @@ import type { Config } from '../../config/config.js';
 import type { MessageBus } from '../../confirmation-bus/message-bus.js';
 import type { PolicyEngine } from '../../policy/policy-engine.js';
 import type { BrowserManager } from './browserManager.js';
+import {
+  recordBrowserAgentToolDiscovery,
+  recordBrowserAgentVisionStatus,
+  recordBrowserAgentCleanup,
+} from '../../telemetry/metrics.js';
 
 // Create mock browser manager
 const mockBrowserManager = {
@@ -49,6 +54,12 @@ vi.mock('../../utils/debugLogger.js', () => ({
     warn: vi.fn(),
     error: vi.fn(),
   },
+}));
+
+vi.mock('../../telemetry/metrics.js', () => ({
+  recordBrowserAgentToolDiscovery: vi.fn(),
+  recordBrowserAgentVisionStatus: vi.fn(),
+  recordBrowserAgentCleanup: vi.fn(),
 }));
 
 import {
@@ -210,6 +221,11 @@ describe('browserAgentFactory', () => {
       const systemPrompt = definition.promptConfig?.systemPrompt ?? '';
       expect(systemPrompt).toContain('analyze_screenshot');
       expect(systemPrompt).toContain('VISUAL IDENTIFICATION');
+
+      expect(recordBrowserAgentVisionStatus).toHaveBeenCalledWith(
+        configWithVision,
+        { enabled: true, disabled_reason: undefined },
+      );
     });
 
     it('should include analyze_screenshot tool when visualModel is configured', async () => {
@@ -299,6 +315,47 @@ describe('browserAgentFactory', () => {
       expect(toolNames).toContain('type_text');
       // Total: 9 MCP + 1 type_text (no analyze_screenshot without visualModel)
       expect(definition.toolConfig?.tools).toHaveLength(10);
+    });
+
+    it('should trigger telemetry recording for tool discovery', async () => {
+      const configWithVision = makeFakeConfig({
+        agents: {
+          overrides: { browser_agent: { enabled: true } },
+          browser: { headless: false, visualModel: 'gemini-2.5-flash-preview' },
+        },
+      });
+
+      await createBrowserAgentDefinition(configWithVision, mockMessageBus);
+
+      expect(recordBrowserAgentToolDiscovery).toHaveBeenCalledWith(
+        configWithVision,
+        6, // 6 mock tools from getDiscoveredTools
+        [], // Empty because all required semantic tools present
+        'persistent',
+      );
+    });
+
+    it('should trigger telemetry recording for missing semantic tools', async () => {
+      mockBrowserManager.getDiscoveredTools.mockResolvedValueOnce([
+        { name: 'take_snapshot', description: 'Take snapshot' },
+        // 'click', 'fill', 'navigate_page' are missing
+      ]);
+
+      const configWithVision = makeFakeConfig({
+        agents: {
+          overrides: { browser_agent: { enabled: true } },
+          browser: { headless: false, visualModel: 'gemini-2.5-flash-preview' },
+        },
+      });
+
+      await createBrowserAgentDefinition(configWithVision, mockMessageBus);
+
+      expect(recordBrowserAgentToolDiscovery).toHaveBeenCalledWith(
+        configWithVision,
+        1, // 1 mock tool from getDiscoveredTools
+        ['click', 'fill', 'navigate_page'],
+        'persistent',
+      );
     });
   });
 
@@ -414,8 +471,11 @@ describe('browserAgentFactory', () => {
 
   describe('cleanupBrowserAgent', () => {
     it('should call close on browser manager', async () => {
+      const mockConfig = makeFakeConfig({});
       await cleanupBrowserAgent(
         mockBrowserManager as unknown as BrowserManager,
+        mockConfig,
+        'persistent',
       );
 
       expect(mockBrowserManager.close).toHaveBeenCalled();
@@ -425,9 +485,53 @@ describe('browserAgentFactory', () => {
       const errorManager = {
         close: vi.fn().mockRejectedValue(new Error('Close failed')),
       } as unknown as BrowserManager;
+      const mockConfig = makeFakeConfig({});
 
       // Should not throw
-      await expect(cleanupBrowserAgent(errorManager)).resolves.toBeUndefined();
+      await expect(
+        cleanupBrowserAgent(errorManager, mockConfig, 'persistent'),
+      ).resolves.toBeUndefined();
+    });
+
+    it('should record successful cleanup metrics', async () => {
+      const mockConfig = makeFakeConfig({});
+      await cleanupBrowserAgent(
+        mockBrowserManager as unknown as BrowserManager,
+        mockConfig,
+        'isolated',
+      );
+
+      expect(mockBrowserManager.close).toHaveBeenCalled();
+      expect(recordBrowserAgentCleanup).toHaveBeenCalledWith(
+        mockConfig,
+        expect.any(Number),
+        {
+          session_mode: 'isolated',
+          success: true,
+        },
+      );
+    });
+
+    it('should record failed cleanup metrics when browserManager.close() throws', async () => {
+      const mockConfig = makeFakeConfig({});
+      mockBrowserManager.close.mockRejectedValueOnce(
+        new Error('Failed to close'),
+      );
+
+      await cleanupBrowserAgent(
+        mockBrowserManager as unknown as BrowserManager,
+        mockConfig,
+        'existing',
+      );
+
+      expect(recordBrowserAgentCleanup).toHaveBeenCalledWith(
+        mockConfig,
+        expect.any(Number),
+        {
+          session_mode: 'existing',
+          success: false,
+        },
+      );
     });
   });
 });

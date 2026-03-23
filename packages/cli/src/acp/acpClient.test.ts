@@ -111,6 +111,7 @@ vi.mock(
         }),
       })),
       logToolCall: vi.fn(),
+      updatePolicy: vi.fn(),
       isWithinRoot: vi.fn().mockReturnValue(true),
       LlmRole: {
         MAIN: 'main',
@@ -171,6 +172,10 @@ describe('GeminiAgent', () => {
         subscribe: vi.fn(),
         unsubscribe: vi.fn(),
       }),
+      getPolicyEngine: vi.fn().mockReturnValue({}),
+      storage: {
+        getProjectTempDir: vi.fn().mockReturnValue('/tmp/project'),
+      },
       getApprovalMode: vi.fn().mockReturnValue('default'),
       isPlanEnabled: vi.fn().mockReturnValue(true),
       getGemini31LaunchedSync: vi.fn().mockReturnValue(false),
@@ -652,6 +657,13 @@ describe('Session', () => {
       getEnableRecursiveFileSearch: vi.fn().mockReturnValue(false),
       getDebugMode: vi.fn().mockReturnValue(false),
       getMessageBus: vi.fn().mockReturnValue(mockMessageBus),
+      get messageBus() {
+        return mockMessageBus;
+      },
+      getPolicyEngine: vi.fn().mockReturnValue({}),
+      storage: {
+        getProjectTempDir: vi.fn().mockReturnValue('/tmp/project'),
+      },
       setApprovalMode: vi.fn(),
       setModel: vi.fn(),
       isPlanEnabled: vi.fn().mockReturnValue(true),
@@ -958,6 +970,15 @@ describe('Session', () => {
     expect(mockConnection.requestPermission).toHaveBeenCalled();
     expect(confirmationDetails.onConfirm).toHaveBeenCalledWith(
       ToolConfirmationOutcome.ProceedOnce,
+    );
+    const { updatePolicy } = await import('@google/gemini-cli-core');
+    expect(updatePolicy).toHaveBeenCalledWith(
+      mockTool,
+      ToolConfirmationOutcome.ProceedOnce,
+      expect.objectContaining({ type: 'info' }),
+      expect.anything(),
+      mockMessageBus,
+      expect.anything(),
     );
   });
 

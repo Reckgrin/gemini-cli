@@ -218,7 +218,7 @@ describe('tokenCalculation', () => {
             response: [
               { type: 'text', text: 'Here is the plot:' },
               { type: 'image', data: massiveBase64, mimeType: 'image/png' },
-            ],
+            ] as unknown,
           },
         },
       ];

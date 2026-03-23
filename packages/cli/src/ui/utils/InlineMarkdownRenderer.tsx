@@ -5,7 +5,6 @@
  */
 
 import React from 'react';
-import { Text } from 'ink';
 import { parseMarkdownToANSI } from './markdownParsingUtils.js';
 import { stripUnsafeCharacters } from './textUtils.js';
 
@@ -21,7 +20,7 @@ const RenderInlineInternal: React.FC<RenderInlineProps> = ({
   const text = stripUnsafeCharacters(rawText);
   const ansiText = parseMarkdownToANSI(text, defaultColor);
 
-  return <Text>{ansiText}</Text>;
+  return <>{ansiText}</>;
 };
 
 export const RenderInline = React.memo(RenderInlineInternal);
